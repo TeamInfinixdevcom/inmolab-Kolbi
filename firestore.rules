@@ -154,7 +154,7 @@ service cloud.firestore {
 
     match /propiedades/{id} {
       allow read: if hasRole();
-      allow create: if (isStaff() || isAgent()) && createsAsSelf();
+      allow create: if isStaff() && createsAsSelf();
       allow update: if isStaff() && updatesAsSelf() || agentUpdate();
       allow delete: if isAdmin()
         || (hasRole()

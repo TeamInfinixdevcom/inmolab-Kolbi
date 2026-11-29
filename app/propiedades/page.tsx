@@ -544,6 +544,10 @@ export default function PropiedadesPage() {
   }
 
   function openCreate() {
+    if (!canCreate) {
+      setError("La creación de condominios está disponible únicamente para los roles Supervisor y Administrador.");
+      return;
+    }
     setEditingId(null);
     setForm({ ...emptyForm, inmobiliarioId: user?.uid ?? "" });
     setCoordinateInput("");
@@ -612,6 +616,10 @@ export default function PropiedadesPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!editingId && !canCreate) {
+      setError("La creación de condominios está disponible únicamente para los roles Supervisor y Administrador.");
+      return;
+    }
     if (!db) {
       setError("Firebase no está configurado. Completa las variables de entorno para guardar cambios.");
       return;
@@ -759,7 +767,7 @@ export default function PropiedadesPage() {
           <h1 className="mt-2 text-3xl font-bold tracking-tight">Condominios</h1>
           <p className="mt-2 text-muted-foreground">Consulta, actualiza y revisa la bitácora de cada condominio.</p>
         </div>
-        {canCreate && <Button onClick={openCreate}><Plus size={17} className="mr-2" /> Nuevo condominio</Button>}
+        {(canCreate || role === "AGENTE") && <Button onClick={openCreate} aria-disabled={!canCreate} className={!canCreate ? "cursor-not-allowed opacity-50" : undefined} title={!canCreate ? "Disponible únicamente para Supervisor y Administrador" : undefined}><Plus size={17} className="mr-2" /> Nuevo condominio</Button>}
       </header>
 
       {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
