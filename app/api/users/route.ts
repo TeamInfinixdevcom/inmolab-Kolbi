@@ -16,7 +16,7 @@ type UserPayload = {
 function errorResponse(error: unknown) {
   const message = error instanceof Error ? error.message : "";
   if (message === "UNAUTHENTICATED") return NextResponse.json({ error: "Autenticación requerida." }, { status: 401 });
-  if (message === "FORBIDDEN") return NextResponse.json({ error: "Solo ADMIN puede administrar usuarios." }, { status: 403 });
+  if (message === "FORBIDDEN") return NextResponse.json({ error: "No cuentas con permisos para realizar esta operación." }, { status: 403 });
   console.error("No se pudo administrar el usuario:", error);
   return NextResponse.json({ error: "No se pudo completar la operación." }, { status: 400 });
 }
@@ -33,7 +33,7 @@ function publicUser(user: { uid: string; email?: string; displayName?: string; d
 
 export async function GET(request: Request) {
   try {
-    await requireServerRole(request, ["ADMIN"]);
+    await requireServerRole(request, ["ADMIN", "SUPERVISOR"]);
     const result = await adminAuth().listUsers(1000);
     return NextResponse.json({ users: result.users.map(publicUser) });
   } catch (error) {

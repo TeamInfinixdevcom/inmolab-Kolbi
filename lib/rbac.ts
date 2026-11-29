@@ -53,6 +53,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, PermissionMap>> = {
     "reportes:read",
     "graficas:read",
     "condominios:read",
+    "condominios:create",
+    "condominios:update",
   ]),
   AGENTE: permissionsFor([
     "perfil:read",
@@ -71,8 +73,6 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, PermissionMap>> = {
     "reportes:read",
     "graficas:read",
     "condominios:read",
-    "condominios:create",
-    "condominios:update",
   ]),
 };
 

@@ -31,7 +31,7 @@ const emptyForm: CondominiumForm = { name: "", administrator: "", administratorE
 export default function CondominiosPage() {
   const { role, user } = useRBAC();
   const canCreate = hasPermission(role, "condominios", "create");
-  const canEditAll = role === "ADMIN";
+  const canEditAll = role === "ADMIN" || role === "SUPERVISOR";
   const [items, setItems] = useState<Condominium[]>([]);
   const [users, setUsers] = useState<DirectoryUser[]>([]);
   const [form, setForm] = useState<CondominiumForm>(emptyForm);
@@ -49,7 +49,7 @@ export default function CondominiosPage() {
 
       const [snapshot, userResponse] = await Promise.all([
         getDocs(condominiumsRef),
-        role === "ADMIN"
+        canEditAll
           ? user.getIdToken().then((token) => fetch("/api/users", { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" }))
           : Promise.resolve(null),
       ]);
@@ -61,7 +61,7 @@ export default function CondominiosPage() {
           status: data.status === "Inactiva" ? "Inactiva" : "Activa",
         } as Condominium;
       });
-      if (role === "ADMIN" && userResponse) {
+      if (canEditAll && userResponse) {
         const responseData = await userResponse.json().catch(() => ({}));
         if (!userResponse.ok) throw new Error("No se pudo consultar el directorio de usuarios.");
         const directory = (Array.isArray(responseData.users) ? responseData.users : []).flatMap((item: Record<string, unknown>): DirectoryUser[] => {
@@ -82,7 +82,7 @@ export default function CondominiosPage() {
     } finally {
       setLoading(false);
     }
-  }, [role, user]);
+  }, [canEditAll, user]);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => { void load(); }, 0);
@@ -90,8 +90,12 @@ export default function CondominiosPage() {
   }, [load]);
 
   function openCreate() {
+    if (!canCreate) {
+      setError("La creación de condominios está disponible únicamente para los roles Supervisor y Administrador.");
+      return;
+    }
     setEditingId(null);
-    setForm({ ...emptyForm, assignedTo: role === "AGENTE" ? user?.uid ?? "" : "" });
+    setForm(emptyForm);
     setError("");
     setShowForm(true);
   }
@@ -197,7 +201,7 @@ export default function CondominiosPage() {
     <section className="space-y-6">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div><p className="text-sm font-medium text-primary">Gestión administrativa</p><h1 className="mt-2 text-3xl font-bold">Condominios</h1><p className="mt-2 text-muted-foreground">Consulta y administra la asignación de condominios.</p></div>
-        {canCreate && <Button onClick={openCreate}><Plus size={17} className="mr-2" /> Nuevo condominio</Button>}
+        {(canCreate || role === "AGENTE") && <Button onClick={openCreate} aria-disabled={!canCreate} className={!canCreate ? "cursor-not-allowed opacity-50" : undefined} title={!canCreate ? "Disponible únicamente para Supervisor y Administrador" : undefined}><Plus size={17} className="mr-2" /> Nuevo condominio</Button>}
       </header>
       {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
       {showForm && <Card><CardHeader className="flex-row items-center justify-between"><CardTitle>{editingId ? "Editar condominio" : "Nuevo condominio"}</CardTitle><Button variant="ghost" size="icon" onClick={() => setShowForm(false)}><X size={18} /></Button></CardHeader><CardContent><form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
@@ -207,13 +211,11 @@ export default function CondominiosPage() {
         <label className="text-sm font-medium">Estado<select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value as CondominiumStatus })} className="mt-2 h-10 w-full rounded-md border bg-background px-3 font-normal"><option value="Activa">Activa</option><option value="Inactiva">Inactiva</option></select></label>
         <label className="text-sm font-medium">
           Usuario responsable
-          {role === "AGENTE" && !editingId
-            ? <input value={user?.displayName ?? user?.email ?? "Usuario actual"} disabled className="mt-2 h-10 w-full rounded-md border bg-muted px-3 font-normal" />
-            : <select required disabled={!canEditAll} value={form.assignedTo} onChange={(event) => setForm({ ...form, assignedTo: event.target.value })} className="mt-2 h-10 w-full rounded-md border bg-background px-3 font-normal">
+          <select required disabled={!canEditAll} value={form.assignedTo} onChange={(event) => setForm({ ...form, assignedTo: event.target.value })} className="mt-2 h-10 w-full rounded-md border bg-background px-3 font-normal">
                 <option value="">Seleccionar usuario</option>
                 {users.map((item) => <option key={item.uid} value={item.uid}>{item.displayName} · {item.email} — {item.role}</option>)}
-              </select>}
-          {editingId && !canEditAll && <span className="mt-1 block text-xs font-normal text-muted-foreground">El rol detectado es {role}; solo ADMIN puede reasignar el condominio.</span>}
+              </select>
+          {editingId && !canEditAll && <span className="mt-1 block text-xs font-normal text-muted-foreground">El rol detectado es {role}; solo Supervisor o Administrador puede reasignar el condominio.</span>}
         </label>
         <div className="flex justify-end gap-2 sm:col-span-2"><Button type="button" variant="outline" onClick={() => setShowForm(false)}>Cancelar</Button><Button type="submit" disabled={saving}>{saving ? "Guardando..." : "Guardar condominio"}</Button></div>
       </form></CardContent></Card>}
