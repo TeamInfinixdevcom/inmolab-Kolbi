@@ -9,13 +9,15 @@ import { auth } from "@/lib/firebase";
 import type { ChartDatum, GraphSummary, GraphsResponse, TeamGraphSummary } from "@/lib/graficas-types";
 
 type GraphTab = "general" | "personal" | "equipo";
-type TeamMetric = "properties" | "events" | "tasks";
+type TeamMetric = "properties" | "events" | "tasks" | "commercialRecords" | "commercialQuantity";
 
 const chartColors = ["#315f49", "#4e8e5b", "#b08a37", "#c4774d", "#698c7b", "#93a99b"];
 const teamMetricLabels: Record<TeamMetric, string> = {
   properties: "Propiedades asignadas",
   events: "Eventos a cargo",
   tasks: "Tareas asignadas",
+  commercialRecords: "Registros comerciales",
+  commercialQuantity: "Cantidad comercial realizada",
 };
 
 export default function GraficasPage() {
@@ -23,9 +25,11 @@ export default function GraficasPage() {
   const [data, setData] = useState<GraphsResponse | null>(null);
   const [tab, setTab] = useState<GraphTab>("general");
   const [teamMetric, setTeamMetric] = useState<TeamMetric>("properties");
+  const [week, setWeek] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const canSeeTeam = role === "ADMIN" || role === "SUPERVISOR";
+  const activeTab = !canSeeTeam && tab === "general" ? "personal" : tab;
 
   const loadGraphs = useCallback(async () => {
     setLoading(true);
@@ -33,7 +37,7 @@ export default function GraficasPage() {
     try {
       if (!user || !auth?.currentUser) throw new Error("No se encontró una sesión activa.");
       const token = await auth.currentUser.getIdToken();
-      const response = await fetch("/api/graficas", {
+      const response = await fetch(`/api/graficas${week ? `?week=${encodeURIComponent(week)}` : ""}`, {
         headers: { Authorization: `Bearer ${token}` },
         cache: "no-store",
       });
@@ -45,12 +49,15 @@ export default function GraficasPage() {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, week]);
 
-  useEffect(() => { void loadGraphs(); }, [loadGraphs]);
+  useEffect(() => {
+    const timeout = window.setTimeout(() => { void loadGraphs(); }, 0);
+    return () => window.clearTimeout(timeout);
+  }, [loadGraphs]);
 
   const tabs: Array<{ id: GraphTab; label: string; icon: typeof PieChart }> = [
-    { id: "general", label: "General", icon: PieChart },
+    ...(canSeeTeam ? [{ id: "general" as const, label: "General", icon: PieChart }] : []),
     { id: "personal", label: "Mi panel", icon: UserRound },
     ...(canSeeTeam ? [{ id: "equipo" as const, label: "Equipo", icon: Users }] : []),
   ];
@@ -61,37 +68,36 @@ export default function GraficasPage() {
         <div>
           <p className="text-sm font-medium text-primary">Inteligencia operativa</p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight">Gráficas</h1>
-          <p className="mt-2 text-muted-foreground">Vista general y seguimiento de tu actividad.</p>
+          <p className="mt-2 text-muted-foreground">Seguimiento semanal de gestiones comerciales registradas.</p>
         </div>
         <Button variant="outline" onClick={() => void loadGraphs()} disabled={loading}>
           <RefreshCw size={16} className={`mr-2 ${loading ? "animate-spin" : ""}`} /> Actualizar
         </Button>
       </header>
 
-      <div role="tablist" aria-label="Vistas de gráficas" className="flex flex-wrap gap-2 border-b pb-3">
+      <div className="flex flex-col justify-between gap-3 border-b pb-3 sm:flex-row sm:items-center"><div role="tablist" aria-label="Vistas de gráficas" className="flex flex-wrap gap-2">
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             type="button"
             role="tab"
-            aria-selected={tab === id}
+            aria-selected={activeTab === id}
             onClick={() => setTab(id)}
-            className={`ios-interactive inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium ${tab === id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
+            className={`ios-interactive inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium ${activeTab === id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
           >
             <Icon size={16} /> {label}
           </button>
-        ))}
-      </div>
+        ))}</div><label className="text-xs font-semibold uppercase text-muted-foreground">Semana de trabajo<select value={week} onChange={(event) => setWeek(event.target.value)} className="mt-1 block h-9 rounded-md border bg-background px-3 text-sm font-normal normal-case text-foreground"><option value="">Todas las semanas</option>{data?.weeks.map((item) => <option key={item} value={item}>{item}</option>)}</select></label></div>
 
       {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
       {loading ? (
         <Card><CardContent className="py-16 text-center text-sm text-muted-foreground">Cargando gráficas...</CardContent></Card>
       ) : error ? null : !data ? (
         <Card><CardContent className="py-16 text-center text-sm text-muted-foreground">No hay datos disponibles.</CardContent></Card>
-      ) : tab === "general" ? (
+      ) : activeTab === "general" ? (
         <SummaryPanel summary={data.general} title="Resumen general" description="Totales agregados de toda la operación." />
-      ) : tab === "personal" ? (
-        <SummaryPanel summary={data.personal} title="Mi actividad" description="Datos asignados a tu cuenta." />
+      ) : activeTab === "personal" ? (
+        <SummaryPanel summary={data.personal} title="Mi progreso comercial" description="Tus actividades comerciales registradas para el período seleccionado." />
       ) : canSeeTeam ? (
         <TeamPanel team={data.team ?? []} metric={teamMetric} onMetricChange={setTeamMetric} />
       ) : null}
@@ -111,6 +117,7 @@ function SummaryPanel({ summary, title, description }: { summary: GraphSummary; 
         <SummaryMetric label="Eventos" value={summary.events} icon={CalendarDays} />
         <SummaryMetric label="Tareas" value={summary.tasks} icon={CheckCircle2} />
       </section>
+      <section className="grid gap-4 sm:grid-cols-2"><SummaryMetric label="Registros comerciales" value={summary.commercial.records} icon={CheckCircle2} /><SummaryMetric label="Cantidad realizada" value={summary.commercial.quantity} icon={BarChart3} /></section>
       <section className="grid gap-6 xl:grid-cols-3">
         <DoughnutCard title="Estado de propiedades" items={summary.propertyStatus} />
         <DoughnutCard title="Estado de eventos" items={summary.eventStatus} />
@@ -120,6 +127,7 @@ function SummaryPanel({ summary, title, description }: { summary: GraphSummary; 
         <HorizontalBars title="Propiedades por región" items={summary.propertiesByRegion} />
         <HorizontalBars title="Eventos por tipo" items={summary.eventsByType} />
       </section>
+      <HorizontalBars title="Actividad comercial por categoría" items={summary.commercial.byType} />
     </div>
   );
 }
@@ -138,7 +146,6 @@ function SummaryMetric({ label, value, icon: Icon }: { label: string; value: num
 function DoughnutCard({ title, items }: { title: string; items: ChartDatum[] }) {
   const total = items.reduce((sum, item) => sum + item.value, 0);
   const circumference = 2 * Math.PI * 36;
-  let offset = 0;
 
   return (
     <Card>
@@ -149,8 +156,7 @@ function DoughnutCard({ title, items }: { title: string; items: ChartDatum[] }) 
             <circle cx="50" cy="50" r="36" fill="none" stroke="#edf1ed" strokeWidth="13" />
             {items.map((item, index) => {
               const length = total ? item.value / total * circumference : 0;
-              const currentOffset = offset;
-              offset += length;
+              const currentOffset = items.slice(0, index).reduce((sum, previous) => sum + (total ? previous.value / total * circumference : 0), 0);
               return <circle key={item.label} cx="50" cy="50" r="36" fill="none" stroke={chartColors[index % chartColors.length]} strokeWidth="13" strokeDasharray={`${length} ${circumference - length}`} strokeDashoffset={-currentOffset} />;
             })}
           </svg>
@@ -187,18 +193,20 @@ function HorizontalBars({ title, items }: { title: string; items: ChartDatum[] }
 }
 
 function TeamPanel({ team, metric, onMetricChange }: { team: TeamGraphSummary[]; metric: TeamMetric; onMetricChange: (metric: TeamMetric) => void }) {
-  const bars = team.map((person) => ({ label: person.name, value: person[metric] }));
+  const bars = team.map((person) => ({ label: person.name, value: metric === "commercialRecords" ? person.commercial.records : metric === "commercialQuantity" ? person.commercial.quantity : person[metric] }));
+  const categories = team.reduce<ChartDatum[]>((totals, person) => person.commercial.byType.map((item) => item.label).map((label) => ({ label, value: (totals.find((item) => item.label === label)?.value ?? 0) + (person.commercial.byType.find((item) => item.label === label)?.value ?? 0) })).reduce((next, item) => [...next.filter((value) => value.label !== item.label), item], totals), []);
   return (
     <div className="space-y-6" role="tabpanel">
       <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
         <div><h2 className="text-xl font-semibold">Actividad del equipo</h2><p className="mt-1 text-sm text-muted-foreground">Comparación por persona. Se muestran nombres y conteos, sin datos de contacto.</p></div>
-        <label className="text-xs font-semibold uppercase text-muted-foreground">Métrica<select value={metric} onChange={(event) => onMetricChange(event.target.value as TeamMetric)} className="mt-1 h-9 rounded-md border bg-background px-3 text-sm font-normal normal-case text-foreground"><option value="properties">Propiedades</option><option value="events">Eventos</option><option value="tasks">Tareas</option></select></label>
+        <label className="text-xs font-semibold uppercase text-muted-foreground">Métrica<select value={metric} onChange={(event) => onMetricChange(event.target.value as TeamMetric)} className="mt-1 h-9 rounded-md border bg-background px-3 text-sm font-normal normal-case text-foreground"><option value="commercialQuantity">Cantidad comercial</option><option value="commercialRecords">Registros comerciales</option><option value="properties">Propiedades</option><option value="events">Eventos</option><option value="tasks">Tareas</option></select></label>
       </div>
       <HorizontalBars title={teamMetricLabels[metric]} items={bars} />
+      <HorizontalBars title="Total del equipo por categoría comercial" items={categories} />
       <Card>
         <CardHeader><CardTitle>Detalle por integrante</CardTitle></CardHeader>
         <CardContent>
-          {team.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">No hay usuarios registrados.</p> : <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-left text-sm"><thead className="border-b text-xs uppercase text-muted-foreground"><tr><th className="pb-3 font-medium">Integrante</th><th className="pb-3 font-medium">Rol</th><th className="pb-3 text-right font-medium">Propiedades</th><th className="pb-3 text-right font-medium">Eventos</th><th className="pb-3 text-right font-medium">Tareas</th></tr></thead><tbody className="divide-y">{team.map((person) => <tr key={person.uid}><td className="py-3 font-medium">{person.name}</td><td className="py-3 text-muted-foreground">{person.role}</td><td className="py-3 text-right tabular-nums">{person.properties}</td><td className="py-3 text-right tabular-nums">{person.events}</td><td className="py-3 text-right tabular-nums">{person.tasks}</td></tr>)}</tbody></table></div>}
+          {team.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">No hay usuarios registrados.</p> : <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left text-sm"><thead className="border-b text-xs uppercase text-muted-foreground"><tr><th className="pb-3 font-medium">Integrante</th><th className="pb-3 font-medium">Rol</th><th className="pb-3 text-right font-medium">Registros comerciales</th><th className="pb-3 text-right font-medium">Cantidad realizada</th><th className="pb-3 text-right font-medium">Propiedades</th><th className="pb-3 text-right font-medium">Eventos</th><th className="pb-3 text-right font-medium">Tareas</th></tr></thead><tbody className="divide-y">{team.map((person) => <tr key={person.uid}><td className="py-3 font-medium">{person.name}</td><td className="py-3 text-muted-foreground">{person.role}</td><td className="py-3 text-right tabular-nums">{person.commercial.records}</td><td className="py-3 text-right tabular-nums">{person.commercial.quantity}</td><td className="py-3 text-right tabular-nums">{person.properties}</td><td className="py-3 text-right tabular-nums">{person.events}</td><td className="py-3 text-right tabular-nums">{person.tasks}</td></tr>)}</tbody></table></div>}
         </CardContent>
       </Card>
     </div>

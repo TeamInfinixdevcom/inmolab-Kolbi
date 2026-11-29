@@ -184,7 +184,11 @@ service cloud.firestore {
     }
 
     match /actividad/{id} {
-      allow read: if hasRole();
+      allow read: if isStaff()
+        || (isAgent()
+          && (resource.data.get('responsibleId', '') == request.auth.uid
+            || resource.data.get('userId', '') == request.auth.uid
+            || resource.data.get('createdBy', '') == request.auth.uid));
       allow create: if (isStaff() || isAgent())
         && createsAsSelf()
         && (!isTaskRecord(request.resource.data)

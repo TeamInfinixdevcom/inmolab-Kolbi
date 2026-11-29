@@ -3,6 +3,12 @@ export type ChartDatum = {
   value: number;
 };
 
+export type CommercialSummary = {
+  records: number;
+  quantity: number;
+  byType: ChartDatum[];
+};
+
 export type GraphSummary = {
   properties: number;
   events: number;
@@ -12,6 +18,7 @@ export type GraphSummary = {
   taskStatus: ChartDatum[];
   propertiesByRegion: ChartDatum[];
   eventsByType: ChartDatum[];
+  commercial: CommercialSummary;
 };
 
 export type TeamGraphSummary = {
@@ -21,10 +28,12 @@ export type TeamGraphSummary = {
   properties: number;
   events: number;
   tasks: number;
+  commercial: CommercialSummary;
 };
 
 export type GraphsResponse = {
   general: GraphSummary;
   personal: GraphSummary;
   team: TeamGraphSummary[] | null;
+  weeks: string[];
 };

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { requireServerRole } from "@/lib/server-rbac";
-import type { ChartDatum, GraphSummary, TeamGraphSummary } from "@/lib/graficas-types";
+import type { ChartDatum, CommercialSummary, GraphSummary, TeamGraphSummary } from "@/lib/graficas-types";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +13,7 @@ type OwnedRecords = {
 };
 
 const text = (value: unknown) => typeof value === "string" ? value.trim() : "";
+const commercialTypes = ["ATENCIÓN TELEFÓNICA", "ENVÍO DE CORREOS", "WHATSAPP", "OTRAS CAMPAÑAS", "VISITAS EN SITIO", "VENTAS DE LA SEMANA", "ENVÍO SMS", "NO PERMITEN INGRESO", "EVENTOS COMERCIALES"];
 
 function assignedId(data: RecordData, kind: keyof OwnedRecords): string {
   if (kind === "properties") {
@@ -34,6 +35,18 @@ function groupBy(items: RecordData[], getLabel: (item: RecordData) => string, or
       if (order) return order.indexOf(left.label) - order.indexOf(right.label);
       return right.value - left.value || left.label.localeCompare(right.label, "es-CR");
     });
+}
+
+function commercialSummary(tasks: RecordData[]): CommercialSummary {
+  const commercialTasks = tasks.filter((item) => commercialTypes.includes(text(item.activityType)));
+  return {
+    records: commercialTasks.length,
+    quantity: commercialTasks.reduce((total, item) => {
+      const value = Number(item.quantity);
+      return total + (Number.isFinite(value) && value >= 0 ? value : 0);
+    }, 0),
+    byType: groupBy(commercialTasks, (item) => text(item.activityType), commercialTypes),
+  };
 }
 
 function summarize(records: OwnedRecords): GraphSummary {
@@ -63,6 +76,7 @@ function summarize(records: OwnedRecords): GraphSummary {
       { label: "Otras regiones", value: allRegions.slice(7).reduce((sum, item) => sum + item.value, 0) },
     ];
   const eventsByType = groupBy(records.events, (item) => text(item.kind));
+  const commercial = commercialSummary(records.tasks);
 
   return {
     properties: records.properties.length,
@@ -73,6 +87,7 @@ function summarize(records: OwnedRecords): GraphSummary {
     taskStatus,
     propertiesByRegion,
     eventsByType,
+    commercial,
   };
 }
 
@@ -92,15 +107,21 @@ export async function GET(request: Request) {
   try {
     const { token, role } = await requireServerRole(request);
     const db = adminDb();
+    const requestedWeek = new URL(request.url).searchParams.get("week") ?? "";
+    if (requestedWeek && !/^\d{4}-W\d{2}$/.test(requestedWeek)) {
+      return NextResponse.json({ error: "Semana inválida." }, { status: 400 });
+    }
     const [propertySnapshot, eventSnapshot, activitySnapshot] = await Promise.all([
       db.collection("propiedades").get(),
       db.collection("eventos").get(),
       db.collection("actividad").get(),
     ]);
+    const allTasks = activitySnapshot.docs.map((item) => item.data()).filter((item) => item.recordType === "task");
+    const weeks = [...new Set(allTasks.map((item) => text(item.workWeek)).filter((week) => /^\d{4}-W\d{2}$/.test(week)))].sort((a, b) => b.localeCompare(a));
     const records: OwnedRecords = {
       properties: propertySnapshot.docs.map((item) => item.data()),
       events: eventSnapshot.docs.map((item) => item.data()),
-      tasks: activitySnapshot.docs.map((item) => item.data()).filter((item) => item.recordType === "task"),
+      tasks: requestedWeek ? allTasks.filter((item) => text(item.workWeek) === requestedWeek) : allTasks,
     };
     const includeTeam = role === "ADMIN" || role === "SUPERVISOR";
 
@@ -117,14 +138,16 @@ export async function GET(request: Request) {
           properties: metrics.properties.length,
           events: metrics.events.length,
           tasks: metrics.tasks.length,
+          commercial: commercialSummary(metrics.tasks),
         };
       }).sort((left, right) => left.name.localeCompare(right.name, "es-CR"));
     }
 
     return NextResponse.json({
-      general: summarize(records),
+      general: includeTeam ? summarize(records) : summarize(recordsOwnedBy(records, token.uid)),
       personal: summarize(recordsOwnedBy(records, token.uid)),
       team,
+      weeks,
     }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
