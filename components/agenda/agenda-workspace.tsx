@@ -40,7 +40,7 @@ const commercialActivityTypes = ["ATENCIÓN TELEFÓNICA", "ENVÍO DE CORREOS", "
 type CommercialActivityType = (typeof commercialActivityTypes)[number];
 type EventStatus = "Pendiente" | "Completado" | "Cancelado";
 type AgentOption = { id: string; name: string; email: string };
-type PropertyOption = { id: string; name: string };
+type PropertyOption = { id: string; name: string; assignedTo?: string };
 type TaskHistory = { id: string; type: string; date: string; user: string; note: string };
 type TaskItem = {
   id: string;
@@ -347,6 +347,7 @@ export function AgendaWorkspace({ initialView = "tareas" }: Readonly<{ initialVi
       if (active) setProperties(snapshot.docs.map((item) => ({
         id: item.id,
         name: text(item.data().condominiumName) || text(item.data().title) || "Propiedad",
+        assignedTo: text(item.data().inmobiliarioId) || text(item.data().assignedTo),
       })));
       finishLoad("propiedades");
     }, fail("propiedades", "propiedades")));
@@ -355,6 +356,7 @@ export function AgendaWorkspace({ initialView = "tareas" }: Readonly<{ initialVi
       if (active) setCondominiums(snapshot.docs.map((item) => ({
         id: item.id,
         name: text(item.data().name) || "Condominio sin nombre",
+        assignedTo: text(item.data().assignedTo),
       })).sort((a, b) => a.name.localeCompare(b.name)));
       finishLoad("condominios");
     }, fail("condominios", "condominios")));
@@ -390,6 +392,12 @@ export function AgendaWorkspace({ initialView = "tareas" }: Readonly<{ initialVi
   const visibleActivities = useMemo(() => activities.filter((item) =>
     `${item.type} ${item.subject} ${item.description} ${item.user}`.toLowerCase().includes(activityQuery.toLowerCase()),
   ), [activities, activityQuery]);
+  const availableCondominiums = useMemo(() => {
+    const all = [...condominiums, ...properties];
+    const allowed = role === "AGENTE" ? all.filter((item) => item.assignedTo === user?.uid) : all;
+    return [...new Map(allowed.map((item) => [`${item.id}-${item.name}`, item])).values()]
+      .sort((a, b) => a.name.localeCompare(b.name, "es-CR"));
+  }, [condominiums, properties, role, user?.uid]);
   const monthDays = useMemo(() => calendarDays(calendarMonth), [calendarMonth]);
 
   function taskCanEdit(task: TaskItem): boolean {
@@ -707,7 +715,7 @@ export function AgendaWorkspace({ initialView = "tareas" }: Readonly<{ initialVi
                   <label className="text-sm font-medium">Cantidad<input required type="number" min="0" step="1" value={taskForm.quantity} onChange={(event) => setTaskForm({ ...taskForm, quantity: Number(event.target.value) })} className={fieldClass} /><span className="mt-1 block text-xs font-normal text-muted-foreground">Puede ser cero si la gestión no se concretó.</span></label>
                   <label className="text-sm font-medium">Fecha de realización<input required type="date" value={taskForm.performedDate} onChange={(event) => { const performedDate = event.target.value; setTaskForm({ ...taskForm, performedDate, workWeek: workWeekFor(performedDate), dueDate: taskForm.dueDate || performedDate }); }} className={fieldClass} /></label>
                   <label className="text-sm font-medium">Semana de trabajo<input readOnly value={taskForm.workWeek} className={`${fieldClass} bg-muted`} /><span className="mt-1 block text-xs font-normal text-muted-foreground">Se calcula a partir de la fecha de realización.</span></label>
-                  <label className="text-sm font-medium">Condominio relacionado<select value={taskForm.condominiumId} onChange={(event) => { const condominiumId = event.target.value; const condominium = condominiums.find((item) => item.id === condominiumId); setTaskForm({ ...taskForm, condominiumId, condominiumName: condominium?.name ?? "" }); }} className={fieldClass}><option value="">No aplica</option>{condominiums.map((condominium) => <option key={condominium.id} value={condominium.id}>{condominium.name}</option>)}</select></label>
+                  <label className="text-sm font-medium">Condominio relacionado<select value={taskForm.condominiumId} onChange={(event) => { const condominiumId = event.target.value; const condominium = availableCondominiums.find((item) => item.id === condominiumId); setTaskForm({ ...taskForm, condominiumId, condominiumName: condominium?.name ?? "" }); }} className={fieldClass}><option value="">No aplica</option>{availableCondominiums.map((condominium) => <option key={`${condominium.id}-${condominium.name}`} value={condominium.id}>{condominium.name}</option>)}</select>{role === "AGENTE" && availableCondominiums.length === 0 && <span className="mt-1 block text-xs font-normal text-muted-foreground">No tenés condominios asignados actualmente.</span>}</label>
                   <label className="text-sm font-medium">Prioridad<select value={taskForm.priority} onChange={(event) => setTaskForm({ ...taskForm, priority: event.target.value as TaskPriority })} className={fieldClass}>{taskPriorities.map((priority) => <option key={priority}>{priority}</option>)}</select></label>
                   <label className="text-sm font-medium">Responsable<select required disabled={role === "AGENTE"} value={taskForm.responsibleId} onChange={(event) => setTaskForm({ ...taskForm, responsibleId: event.target.value, responsible: agentName(event.target.value) })} className={fieldClass}>
                     {!taskForm.responsibleId && <option value="">Seleccionar responsable</option>}
