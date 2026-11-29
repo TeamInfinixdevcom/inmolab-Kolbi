@@ -36,6 +36,8 @@ import { statusBadgeClass } from "@/lib/status-colors";
 type AgendaView = "tareas" | "eventos" | "actividad";
 type TaskStatus = "Pendiente" | "En progreso" | "Completada";
 type TaskPriority = "Baja" | "Media" | "Alta";
+const commercialActivityTypes = ["ATENCIÓN TELEFÓNICA", "ENVÍO DE CORREOS", "WHATSAPP", "OTRAS CAMPAÑAS", "VISITAS EN SITIO", "VENTAS DE LA SEMANA", "ENVÍO SMS", "NO PERMITEN INGRESO", "EVENTOS COMERCIALES"] as const;
+type CommercialActivityType = (typeof commercialActivityTypes)[number];
 type EventStatus = "Pendiente" | "Completado" | "Cancelado";
 type AgentOption = { id: string; name: string; email: string };
 type PropertyOption = { id: string; name: string };
@@ -50,6 +52,12 @@ type TaskItem = {
   responsibleId: string;
   responsible: string;
   dueDate: string;
+  activityType: CommercialActivityType;
+  quantity: number;
+  performedDate: string;
+  workWeek: string;
+  condominiumId: string;
+  condominiumName: string;
   history: TaskHistory[];
   createdBy?: string;
 };
@@ -89,7 +97,7 @@ const taskStatuses: TaskStatus[] = ["Pendiente", "En progreso", "Completada"];
 const taskPriorities: TaskPriority[] = ["Baja", "Media", "Alta"];
 const eventStatuses: EventStatus[] = ["Pendiente", "Completado", "Cancelado"];
 const activityTypes = ["Visita", "Llamada", "Reunión", "Gestión"];
-const emptyTask: TaskForm = { title: "", description: "", status: "Pendiente", priority: "Media", responsibleId: "", responsible: "", dueDate: "" };
+const emptyTask: TaskForm = { title: "", description: "", status: "Pendiente", priority: "Media", responsibleId: "", responsible: "", dueDate: "", activityType: "ATENCIÓN TELEFÓNICA", quantity: 0, performedDate: "", workWeek: "", condominiumId: "", condominiumName: "" };
 const emptyEvent = (): EventForm => ({
   title: "", description: "", kind: "Reunión", ...getCostaRicaDateTime(), status: "Pendiente",
   responsible: "", responsibleId: "", participantIds: [], participantNames: [], client: "", property: "", notes: "",
@@ -109,6 +117,20 @@ function taskStatus(value: unknown): TaskStatus {
 
 function taskPriority(value: unknown): TaskPriority {
   return value === "Baja" || value === "Alta" ? value : "Media";
+}
+
+function commercialActivityType(value: unknown): CommercialActivityType {
+  return commercialActivityTypes.includes(value as CommercialActivityType) ? value as CommercialActivityType : "ATENCIÓN TELEFÓNICA";
+}
+
+function workWeekFor(date: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return "";
+  const value = new Date(`${date}T00:00:00.000Z`);
+  const day = value.getUTCDay() || 7;
+  value.setUTCDate(value.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(value.getUTCFullYear(), 0, 1));
+  const week = Math.ceil((((value.getTime() - yearStart.getTime()) / 86_400_000) + 1) / 7);
+  return `${value.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
 }
 
 function taskColumnTone(status: TaskStatus): string {
@@ -196,6 +218,7 @@ export function AgendaWorkspace({ initialView = "tareas" }: Readonly<{ initialVi
   const [events, setEvents] = useState<EventItem[]>([]);
   const [agents, setAgents] = useState<AgentOption[]>([]);
   const [properties, setProperties] = useState<PropertyOption[]>([]);
+  const [condominiums, setCondominiums] = useState<PropertyOption[]>([]);
   const [loading, setLoading] = useState(Boolean(db));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(db ? "" : "Firebase no está configurado.");
@@ -228,7 +251,7 @@ export function AgendaWorkspace({ initialView = "tareas" }: Readonly<{ initialVi
   useEffect(() => {
     if (!db) return;
     let active = true;
-    const pendingSources = new Set(["actividad", "eventos", "responsables", "propiedades"]);
+    const pendingSources = new Set(["actividad", "eventos", "responsables", "propiedades", "condominios"]);
     const unsubscribeAll: Array<() => void> = [];
     const finishLoad = (source: string) => {
       pendingSources.delete(source);
@@ -256,6 +279,12 @@ export function AgendaWorkspace({ initialView = "tareas" }: Readonly<{ initialVi
             responsibleId: text(data.responsibleId) || text(data.userId),
             responsible: text(data.responsible) || text(data.user) || "Sin responsable",
             dueDate: text(data.dueDate),
+            activityType: commercialActivityType(data.activityType),
+            quantity: typeof data.quantity === "number" && Number.isFinite(data.quantity) ? data.quantity : 0,
+            performedDate: text(data.performedDate),
+            workWeek: text(data.workWeek),
+            condominiumId: text(data.condominiumId),
+            condominiumName: text(data.condominiumName),
             history: taskHistory(data.history),
             createdBy: text(data.createdBy) || undefined,
           });
@@ -322,6 +351,14 @@ export function AgendaWorkspace({ initialView = "tareas" }: Readonly<{ initialVi
       finishLoad("propiedades");
     }, fail("propiedades", "propiedades")));
 
+    unsubscribeAll.push(onSnapshot(collection(db, "condominios"), (snapshot) => {
+      if (active) setCondominiums(snapshot.docs.map((item) => ({
+        id: item.id,
+        name: text(item.data().name) || "Condominio sin nombre",
+      })).sort((a, b) => a.name.localeCompare(b.name)));
+      finishLoad("condominios");
+    }, fail("condominios", "condominios")));
+
     return () => {
       active = false;
       unsubscribeAll.forEach((unsubscribe) => unsubscribe());
@@ -332,7 +369,7 @@ export function AgendaWorkspace({ initialView = "tareas" }: Readonly<{ initialVi
     ?? (id === user?.uid ? user.displayName ?? user.email ?? "Usuario actual" : "Responsable anterior");
 
   const visibleTasks = useMemo(() => tasks.filter((task) => {
-    const matchesText = `${task.title} ${task.description} ${task.responsible} ${task.priority}`.toLowerCase().includes(taskQuery.toLowerCase());
+    const matchesText = `${task.title} ${task.activityType} ${task.description} ${task.condominiumName} ${task.responsible} ${task.priority}`.toLowerCase().includes(taskQuery.toLowerCase());
     return matchesText
       && (taskStatusFilter === "Todas" || task.status === taskStatusFilter)
       && (taskAssigneeFilter === "Todos" || task.responsibleId === taskAssigneeFilter)
@@ -362,7 +399,7 @@ export function AgendaWorkspace({ initialView = "tareas" }: Readonly<{ initialVi
   function openNewTask() {
     setEditingTask(null);
     const id = user?.uid ?? "";
-    setTaskForm({ ...emptyTask, responsibleId: id, responsible: agentName(id) });
+    setTaskForm({ ...emptyTask, title: "ATENCIÓN TELEFÓNICA", responsibleId: id, responsible: agentName(id), performedDate: clock.date, dueDate: clock.date, workWeek: workWeekFor(clock.date) });
     setError("");
     setNotice("");
     setShowTaskForm(true);
@@ -379,6 +416,12 @@ export function AgendaWorkspace({ initialView = "tareas" }: Readonly<{ initialVi
       responsibleId: task.responsibleId,
       responsible: task.responsible,
       dueDate: task.dueDate,
+      activityType: task.activityType,
+      quantity: task.quantity,
+      performedDate: task.performedDate,
+      workWeek: task.workWeek,
+      condominiumId: task.condominiumId,
+      condominiumName: task.condominiumName,
     });
     setError("");
     setNotice("");
@@ -389,6 +432,9 @@ export function AgendaWorkspace({ initialView = "tareas" }: Readonly<{ initialVi
     event.preventDefault();
     if (!db || !user) { setError("Iniciá sesión para guardar tareas."); return; }
     if (!taskForm.title.trim()) { setError("El título de la tarea es obligatorio."); return; }
+    if (!Number.isInteger(taskForm.quantity) || taskForm.quantity < 0) { setError("La cantidad debe ser un número entero igual o mayor a cero."); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(taskForm.performedDate)) { setError("Indicá una fecha de realización válida."); return; }
+    if (taskForm.workWeek !== workWeekFor(taskForm.performedDate)) { setError("La semana de trabajo no corresponde a la fecha de realización."); return; }
     if (!taskForm.responsibleId) { setError("Seleccioná un responsable."); return; }
     if (role === "AGENTE" && taskForm.responsibleId !== user.uid) { setError("Solo podés asignar tareas a tu usuario."); return; }
     if (taskForm.dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(taskForm.dueDate)) { setError("La fecha límite no es válida."); return; }
@@ -404,6 +450,7 @@ export function AgendaWorkspace({ initialView = "tareas" }: Readonly<{ initialVi
       description: taskForm.description.trim(),
       responsible,
       dueDate: taskForm.dueDate || "",
+      condominiumName: taskForm.condominiumName.trim(),
     };
     const actorName = user.displayName ?? user.email ?? "Usuario actual";
     try {
@@ -656,6 +703,11 @@ export function AgendaWorkspace({ initialView = "tareas" }: Readonly<{ initialVi
               <CardContent>
                 <form onSubmit={submitTask} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   <label className="text-sm font-medium sm:col-span-2">Título<input required maxLength={160} value={taskForm.title} onChange={(event) => setTaskForm({ ...taskForm, title: event.target.value })} className={fieldClass} /></label>
+                  <label className="text-sm font-medium">Actividad comercial<select value={taskForm.activityType} onChange={(event) => { const activityType = event.target.value as CommercialActivityType; setTaskForm({ ...taskForm, activityType, title: taskForm.title === taskForm.activityType ? activityType : taskForm.title }); }} className={fieldClass}>{commercialActivityTypes.map((type) => <option key={type}>{type}</option>)}</select></label>
+                  <label className="text-sm font-medium">Cantidad<input required type="number" min="0" step="1" value={taskForm.quantity} onChange={(event) => setTaskForm({ ...taskForm, quantity: Number(event.target.value) })} className={fieldClass} /><span className="mt-1 block text-xs font-normal text-muted-foreground">Puede ser cero si la gestión no se concretó.</span></label>
+                  <label className="text-sm font-medium">Fecha de realización<input required type="date" value={taskForm.performedDate} onChange={(event) => { const performedDate = event.target.value; setTaskForm({ ...taskForm, performedDate, workWeek: workWeekFor(performedDate), dueDate: taskForm.dueDate || performedDate }); }} className={fieldClass} /></label>
+                  <label className="text-sm font-medium">Semana de trabajo<input readOnly value={taskForm.workWeek} className={`${fieldClass} bg-muted`} /><span className="mt-1 block text-xs font-normal text-muted-foreground">Se calcula a partir de la fecha de realización.</span></label>
+                  <label className="text-sm font-medium">Condominio relacionado<select value={taskForm.condominiumId} onChange={(event) => { const condominiumId = event.target.value; const condominium = condominiums.find((item) => item.id === condominiumId); setTaskForm({ ...taskForm, condominiumId, condominiumName: condominium?.name ?? "" }); }} className={fieldClass}><option value="">No aplica</option>{condominiums.map((condominium) => <option key={condominium.id} value={condominium.id}>{condominium.name}</option>)}</select></label>
                   <label className="text-sm font-medium">Prioridad<select value={taskForm.priority} onChange={(event) => setTaskForm({ ...taskForm, priority: event.target.value as TaskPriority })} className={fieldClass}>{taskPriorities.map((priority) => <option key={priority}>{priority}</option>)}</select></label>
                   <label className="text-sm font-medium">Responsable<select required disabled={role === "AGENTE"} value={taskForm.responsibleId} onChange={(event) => setTaskForm({ ...taskForm, responsibleId: event.target.value, responsible: agentName(event.target.value) })} className={fieldClass}>
                     {!taskForm.responsibleId && <option value="">Seleccionar responsable</option>}
@@ -664,7 +716,7 @@ export function AgendaWorkspace({ initialView = "tareas" }: Readonly<{ initialVi
                   </select></label>
                   <label className="text-sm font-medium">Fecha límite<input type="date" value={taskForm.dueDate} onChange={(event) => setTaskForm({ ...taskForm, dueDate: event.target.value })} className={fieldClass} /></label>
                   {editingTask && <label className="text-sm font-medium">Estado<select value={taskForm.status} onChange={(event) => setTaskForm({ ...taskForm, status: event.target.value as TaskStatus })} className={fieldClass}>{taskStatuses.map((status) => <option key={status}>{status}</option>)}</select></label>}
-                  <label className="text-sm font-medium sm:col-span-2 lg:col-span-3">Descripción<textarea rows={3} value={taskForm.description} onChange={(event) => setTaskForm({ ...taskForm, description: event.target.value })} className={textareaClass} /></label>
+                  <label className="text-sm font-medium sm:col-span-2 lg:col-span-3">Descripción o evidencia<textarea required rows={3} maxLength={5000} value={taskForm.description} onChange={(event) => setTaskForm({ ...taskForm, description: event.target.value })} placeholder="Detalle de la gestión, resultado, contacto o referencia." className={textareaClass} /></label>
                   <div className="flex justify-end gap-2 sm:col-span-2 lg:col-span-3"><Button type="button" variant="outline" onClick={() => setShowTaskForm(false)}>Cancelar</Button><Button type="submit" disabled={saving}>{saving ? "Guardando..." : "Guardar tarea"}</Button></div>
                 </form>
               </CardContent>
@@ -688,11 +740,14 @@ export function AgendaWorkspace({ initialView = "tareas" }: Readonly<{ initialVi
                         </div>
                         {task.description && <p className="mt-2 line-clamp-3 whitespace-pre-wrap text-sm text-muted-foreground">{task.description}</p>}
                         <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                          <span className="rounded-full bg-primary/10 px-2 py-1 font-medium text-primary">{task.activityType} · {task.quantity}</span>
                           <span className={`rounded-full px-2 py-1 ${taskPriorityTone(task.priority)}`}>Prioridad {task.priority.toLowerCase()}</span>
                           {overdue && <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-1 font-medium text-red-700"><AlertTriangle size={13} />Atrasada</span>}
                         </div>
                         <div className="mt-3 space-y-1 text-xs text-muted-foreground">
                           <p>Responsable: {task.responsible || "Sin asignar"}</p>
+                          {task.performedDate && <p>Realizada: {task.performedDate} · {task.workWeek}</p>}
+                          {task.condominiumName && <p>Condominio: {task.condominiumName}</p>}
                           {task.dueDate && <p>Fecha límite: {task.dueDate}</p>}
                         </div>
                         <div className="mt-3 flex items-center justify-between gap-2 border-t pt-3">
@@ -814,7 +869,7 @@ export function AgendaWorkspace({ initialView = "tareas" }: Readonly<{ initialVi
             <CardHeader className="flex-row items-start justify-between"><div><p className="text-sm text-primary">Detalle de tarea</p><CardTitle id="task-detail-title" className="mt-1">{selectedTask.title}</CardTitle></div><Button type="button" variant="ghost" size="icon" onClick={() => setSelectedTask(null)} aria-label="Cerrar detalle"><X size={18} /></Button></CardHeader>
             <CardContent className="space-y-4">
               <p className="whitespace-pre-wrap text-sm text-muted-foreground">{selectedTask.description || "Sin descripción."}</p>
-              <div className="grid gap-2 rounded-lg border p-3 text-sm sm:grid-cols-2"><p>Estado: <strong>{selectedTask.status}</strong></p><p>Prioridad: <strong>{selectedTask.priority}</strong></p><p>Responsable: <strong>{selectedTask.responsible}</strong></p><p>Fecha límite: <strong>{selectedTask.dueDate || "Sin fecha"}</strong></p></div>
+              <div className="grid gap-2 rounded-lg border p-3 text-sm sm:grid-cols-2"><p>Actividad: <strong>{selectedTask.activityType}</strong></p><p>Cantidad: <strong>{selectedTask.quantity}</strong></p><p>Fecha realizada: <strong>{selectedTask.performedDate || "Sin fecha"}</strong></p><p>Semana: <strong>{selectedTask.workWeek || "Sin semana"}</strong></p><p>Condominio: <strong>{selectedTask.condominiumName || "No aplica"}</strong></p><p>Estado: <strong>{selectedTask.status}</strong></p><p>Prioridad: <strong>{selectedTask.priority}</strong></p><p>Responsable: <strong>{selectedTask.responsible}</strong></p><p>Fecha límite: <strong>{selectedTask.dueDate || "Sin fecha"}</strong></p></div>
               <div><h3 className="font-semibold">Historial</h3>{selectedTask.history.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">No hay cambios registrados.</p> : <ol className="mt-3 space-y-3">{[...selectedTask.history].reverse().map((entry) => <li key={entry.id} className="border-l-2 border-primary/30 pl-3"><p className="text-sm font-medium">{entry.type}</p><p className="text-xs text-muted-foreground">{entry.date ? formatActivityDate(entry.date) : "Fecha no disponible"} · {entry.user}</p>{entry.note && <p className="mt-1 text-sm text-muted-foreground">{entry.note}</p>}</li>)}</ol>}</div>
             </CardContent>
           </Card>

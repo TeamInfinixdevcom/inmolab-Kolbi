@@ -35,6 +35,21 @@ service cloud.firestore {
     function isTaskRecord(data) {
       return data.keys().hasAny(['recordType']) && data.recordType == 'task';
     }
+    function validCommercialActivityFields(data) {
+      return !data.keys().hasAny(['activityType', 'quantity', 'performedDate', 'workWeek', 'condominiumId', 'condominiumName'])
+        || (data.keys().hasAll(['activityType', 'quantity', 'performedDate', 'workWeek', 'condominiumId', 'condominiumName'])
+          && data.activityType in ['ATENCIÓN TELEFÓNICA', 'ENVÍO DE CORREOS', 'WHATSAPP', 'OTRAS CAMPAÑAS', 'VISITAS EN SITIO', 'VENTAS DE LA SEMANA', 'ENVÍO SMS', 'NO PERMITEN INGRESO', 'EVENTOS COMERCIALES']
+          && data.quantity is int
+          && data.quantity >= 0
+          && data.performedDate is string
+          && data.performedDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && data.workWeek is string
+          && data.workWeek.matches('^[0-9]{4}-W[0-9]{2}$')
+          && data.condominiumId is string
+          && data.condominiumId.size() <= 128
+          && data.condominiumName is string
+          && data.condominiumName.size() <= 200);
+    }
     function validTaskRecord(data) {
       return isTaskRecord(data)
         && data.title is string
@@ -52,6 +67,7 @@ service cloud.firestore {
         && data.dueDate is string
         && data.dueDate.size() <= 10
         && (data.dueDate == '' || data.dueDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+        && validCommercialActivityFields(data)
         && data.history is list;
     }
     function taskHistoryIsPreserved() {
@@ -76,6 +92,12 @@ service cloud.firestore {
           'status',
           'priority',
           'dueDate',
+          'activityType',
+          'quantity',
+          'performedDate',
+          'workWeek',
+          'condominiumId',
+          'condominiumName',
           'history',
           'updatedAt',
           'updatedBy',
