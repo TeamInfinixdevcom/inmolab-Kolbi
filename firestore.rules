@@ -32,6 +32,58 @@ service cloud.firestore {
         && updatesAsSelf()
         && request.resource.data.createdBy == resource.data.createdBy;
     }
+    function propertyHistoryIsPreserved() {
+      return (!resource.data.keys().hasAny(['history'])
+          && request.resource.data.history is list)
+        || (resource.data.history is list
+          && request.resource.data.history is list
+          && request.resource.data.history.size() >= resource.data.history.size()
+          && request.resource.data.history.hasAll(resource.data.history));
+    }
+    function assignedAgentPropertyUpdate() {
+      return isAgent()
+        && resource.data.inmobiliarioId == request.auth.uid
+        && request.resource.data.inmobiliarioId == resource.data.inmobiliarioId
+        && propertyHistoryIsPreserved()
+        && updatesAsSelf()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'condominiumName',
+          'title',
+          'region',
+          'operationDate',
+          'central',
+          'adoDistrict',
+          'type',
+          'province',
+          'canton',
+          'district',
+          'inmobiliarioCondition',
+          'activeOperators',
+          'activeOperatorNames',
+          'acquisitionMethod',
+          'condominiumId',
+          'administrator',
+          'administratorEmail',
+          'administratorPhone',
+          'activeServices',
+          'builtHouses',
+          'nap',
+          'totalNaps',
+          'occupiedNaps',
+          'removedServices',
+          'registrationNote',
+          'observations',
+          'status',
+          'latitude',
+          'longitude',
+          'inmobiliarioName',
+          'history',
+          'updatedAt',
+          'updatedBy',
+          'updatedById',
+          'updatedByName'
+        ]);
+    }
     function isTaskRecord(data) {
       return data.keys().hasAny(['recordType']) && data.recordType == 'task';
     }
@@ -172,7 +224,9 @@ service cloud.firestore {
     match /propiedades/{id} {
       allow read: if hasRole();
       allow create: if isStaff() && createsAsSelf();
-      allow update: if isStaff() && updatesAsSelf() || agentUpdate();
+      allow update: if isStaff() && updatesAsSelf()
+        || agentUpdate()
+        || assignedAgentPropertyUpdate();
       allow delete: if isAdmin()
         || (hasRole()
           && (resource.data.get('createdBy', '') == request.auth.uid

@@ -126,6 +126,33 @@ test("el creador puede eliminar su propiedad, otros agentes no y ADMIN puede eli
   await assertSucceeds(adminDatabase.doc("propiedades/admin-can-delete").delete());
 });
 
+test("AGENTE responsable puede editar una propiedad asignada, pero no reasignarla", async () => {
+  const adminDatabase = testEnvironment.authenticatedContext("admin", { role: "ADMIN" }).firestore();
+  const agentDatabase = testEnvironment.authenticatedContext("agent-a", { role: "AGENTE" }).firestore();
+  const reference = adminDatabase.doc("propiedades/assigned-to-agent");
+
+  await assertSucceeds(reference.set({
+    condominiumName: "Condominio asignado",
+    inmobiliarioId: "agent-a",
+    inmobiliarioName: "Agente A",
+    createdBy: "admin",
+    createdById: "admin",
+    createdByName: "Admin",
+    createdAt: "2026-12-28T00:00:00.000Z",
+    updatedBy: "admin",
+    history: [],
+  }));
+
+  await assertSucceeds(agentDatabase.doc("propiedades/assigned-to-agent").update({
+    administrator: "Administración actualizada",
+    updatedBy: "agent-a",
+  }));
+  await assertFails(agentDatabase.doc("propiedades/assigned-to-agent").update({
+    inmobiliarioId: "agent-b",
+    updatedBy: "agent-a",
+  }));
+});
+
 test("AGENTE puede crear, leer, editar y eliminar su propio condominio", async () => {
   const database = testEnvironment.authenticatedContext("agent-a", { role: "AGENTE" }).firestore();
   const reference = database.doc("condominios/agent-owned");
