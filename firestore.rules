@@ -42,8 +42,10 @@ service cloud.firestore {
     }
     function assignedAgentPropertyUpdate() {
       return isAgent()
-        && resource.data.inmobiliarioId == request.auth.uid
-        && request.resource.data.inmobiliarioId == resource.data.inmobiliarioId
+        && (resource.data.get('inmobiliarioId', '') == request.auth.uid
+          || resource.data.get('assignedTo', '') == request.auth.uid)
+        && request.resource.data.get('inmobiliarioId', resource.data.get('inmobiliarioId', '')) == resource.data.get('inmobiliarioId', '')
+        && request.resource.data.get('assignedTo', resource.data.get('assignedTo', '')) == resource.data.get('assignedTo', '')
         && propertyHistoryIsPreserved()
         && updatesAsSelf()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
