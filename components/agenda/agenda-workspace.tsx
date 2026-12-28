@@ -21,8 +21,10 @@ import {
   collection,
   doc,
   onSnapshot,
+  query,
   runTransaction,
   updateDoc,
+  where,
 } from "firebase/firestore";
 import { useRBAC } from "@/components/auth/rbac-provider";
 import { Button } from "@/components/ui/button";
@@ -263,7 +265,10 @@ export function AgendaWorkspace({ initialView = "tareas" }: Readonly<{ initialVi
       finishLoad(source);
     };
 
-    unsubscribeAll.push(onSnapshot(collection(db, "actividad"), (snapshot) => {
+    const activityQuery = role === "AGENTE" && user
+      ? query(collection(db, "actividad"), where("responsibleId", "==", user.uid))
+      : collection(db, "actividad");
+    unsubscribeAll.push(onSnapshot(activityQuery, (snapshot) => {
       const taskItems: TaskItem[] = [];
       const activityItems: ActivityItem[] = [];
       snapshot.docs.forEach((item) => {
@@ -365,7 +370,7 @@ export function AgendaWorkspace({ initialView = "tareas" }: Readonly<{ initialVi
       active = false;
       unsubscribeAll.forEach((unsubscribe) => unsubscribe());
     };
-  }, []);
+  }, [role, user]);
 
   const agentName = (id: string) => agents.find((agent) => agent.id === id)?.name
     ?? (id === user?.uid ? user.displayName ?? user.email ?? "Usuario actual" : "Responsable anterior");
