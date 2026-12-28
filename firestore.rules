@@ -147,6 +147,23 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/users/$(resource.data.createdBy))
         && get(/databases/$(database)/documents/users/$(resource.data.createdBy)).data.role in ['ADMIN', 'SUPERVISOR'];
     }
+    function assignedAgentCondominiumUpdate() {
+      return isAgent()
+        && resource.data.assignedTo == request.auth.uid
+        && updatesAsSelf()
+        // The assigned agent may maintain condominium information, but may not
+        // change who is responsible for it or alter its creation history.
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name',
+          'administrator',
+          'administratorEmail',
+          'status',
+          'updatedBy',
+          'updatedAt',
+          'updatedById',
+          'updatedByName'
+        ]);
+    }
     match /inmobiliarios/{id} {
       allow read: if hasRole();
       allow create, update, delete: if isAdmin();
@@ -239,7 +256,7 @@ service cloud.firestore {
           isStaff()
           && assignedUserExists()
           && updatesAsSelf()
-        );
+        ) || assignedAgentCondominiumUpdate();
 
       allow delete: if isAdmin();
     }

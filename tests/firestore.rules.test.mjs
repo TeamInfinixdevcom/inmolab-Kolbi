@@ -158,6 +158,9 @@ test("AGENTE asignado por ADMIN puede editar, pero no reasignar, y el acceso cam
   await assertSucceeds(reference.set(condominium("admin", "agent-a", "ADMIN")));
   await assertSucceeds(agentADatabase.doc("condominios/admin-owned").update({
     name: "Editado por responsable",
+    administrator: "Administración actualizada",
+    administratorEmail: "administracion@example.com",
+    status: "Inactiva",
     updatedBy: "agent-a",
   }));
   await assertFails(agentADatabase.doc("condominios/admin-owned").update({

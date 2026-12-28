@@ -72,6 +72,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, PermissionMap>> = {
     "reportes:read",
     "graficas:read",
     "condominios:read",
+    "condominios:update",
   ]),
 };
 

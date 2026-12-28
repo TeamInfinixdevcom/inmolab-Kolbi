@@ -173,8 +173,8 @@ const fieldLabels: Record<keyof PropertyForm, string> = {
   activeServices: "Servicios activos",
   builtHouses: "Casas construidas",
   nap: "NAP",
-  totalNaps: "NAP totales",
-  occupiedNaps: "NAP ocupados",
+  totalNaps: "Puertos totales",
+  occupiedNaps: "Puertos ocupados",
   removedServices: "Servicios retirados",
   registrationNote: "Nota/actividad del registro",
   observations: "Observaciones",
@@ -233,7 +233,7 @@ function pendingPropertyDetails(property: Property): string[] {
   return [
     !property.condominiumId && "ID",
     !property.administratorPhone && "teléfono",
-    property.totalNaps <= 0 && "NAP totales",
+    property.totalNaps <= 0 && "Puertos totales",
   ].filter((detail): detail is string => Boolean(detail));
 }
 
@@ -629,7 +629,7 @@ export default function PropiedadesPage() {
       return;
     }
     if (form.occupiedNaps > form.totalNaps) {
-      setError("Los NAP ocupados no pueden ser mayores que los NAP totales.");
+      setError("Los puertos ocupados no pueden ser mayores que los puertos totales.");
       return;
     }
 
@@ -810,9 +810,9 @@ export default function PropiedadesPage() {
               <label className="text-sm font-medium">Servicios activos<input min="0" type="number" value={form.activeServices} onChange={(event) => updateField("activeServices", Number(event.target.value))} className="mt-2 h-10 w-full rounded-md border bg-background px-3 font-normal outline-none focus:ring-2 focus:ring-primary" /></label>
               <label className="text-sm font-medium">Casas construidas<input min="0" type="number" value={form.builtHouses} onChange={(event) => updateField("builtHouses", Number(event.target.value))} className="mt-2 h-10 w-full rounded-md border bg-background px-3 font-normal outline-none focus:ring-2 focus:ring-primary" /></label>
               <label className="text-sm font-medium">NAP<input value={form.nap} onChange={(event) => updateField("nap", event.target.value)} placeholder="Código o referencia NAP" className="mt-2 h-10 w-full rounded-md border bg-background px-3 font-normal outline-none focus:ring-2 focus:ring-primary" /></label>
-              <label className="text-sm font-medium">NAP totales<input min="0" type="number" value={form.totalNaps} onChange={(event) => updateField("totalNaps", nonNegativeNumber(event.target.value))} className="mt-2 h-10 w-full rounded-md border bg-background px-3 font-normal outline-none focus:ring-2 focus:ring-primary" /></label>
-              <label className="text-sm font-medium">NAP ocupados<input min="0" max={form.totalNaps || undefined} type="number" value={form.occupiedNaps} onChange={(event) => updateField("occupiedNaps", nonNegativeNumber(event.target.value))} className="mt-2 h-10 w-full rounded-md border bg-background px-3 font-normal outline-none focus:ring-2 focus:ring-primary" /></label>
-              <div className="rounded-md border bg-primary/5 px-3 py-2 text-sm"><p className="text-muted-foreground">Porcentaje de ocupación</p><p className="mt-1 text-lg font-bold text-primary">{formatOccupancy(getOccupancyPercentage(form.totalNaps, form.occupiedNaps))}</p><p className="text-xs text-muted-foreground">NAP ocupados ÷ NAP totales</p></div>
+              <label className="text-sm font-medium">Puertos totales<input min="0" type="number" value={form.totalNaps} onChange={(event) => updateField("totalNaps", nonNegativeNumber(event.target.value))} className="mt-2 h-10 w-full rounded-md border bg-background px-3 font-normal outline-none focus:ring-2 focus:ring-primary" /></label>
+              <label className="text-sm font-medium">Puertos ocupados<input min="0" max={form.totalNaps || undefined} type="number" value={form.occupiedNaps} onChange={(event) => updateField("occupiedNaps", nonNegativeNumber(event.target.value))} className="mt-2 h-10 w-full rounded-md border bg-background px-3 font-normal outline-none focus:ring-2 focus:ring-primary" /></label>
+              <div className="rounded-md border bg-primary/5 px-3 py-2 text-sm"><p className="text-muted-foreground">Porcentaje de ocupación</p><p className="mt-1 text-lg font-bold text-primary">{formatOccupancy(getOccupancyPercentage(form.totalNaps, form.occupiedNaps))}</p><p className="text-xs text-muted-foreground">Puertos ocupados ÷ puertos totales</p></div>
               <label className="text-sm font-medium">Servicios retirados<input min="0" type="number" value={form.removedServices} onChange={(event) => updateField("removedServices", Number(event.target.value))} className="mt-2 h-10 w-full rounded-md border bg-background px-3 font-normal outline-none focus:ring-2 focus:ring-primary" /></label>
               <label className="text-sm font-medium">
                 Responsable
@@ -875,7 +875,7 @@ export default function PropiedadesPage() {
             <article key={property.id} className="apple-property-card rounded-xl border p-4" style={{ animationDelay: `${Math.min(index * 45, 220)}ms` }}>
               <div className="flex items-start justify-between gap-3"><div className="flex items-center gap-2"><span className="rounded-lg bg-primary/10 p-2 text-primary"><Building2 size={18} /></span><div><h2 className="font-semibold">{property.condominiumName || "Sin nombre"}</h2><p className="text-xs text-muted-foreground">Responsable: {property.inmobiliarioName || property.createdByName || "Sin responsable asignado"}</p><p className="text-xs text-muted-foreground">Administrador: {property.administrator || "Sin asignar"}</p>{property.administratorPhone && <p className="text-xs text-muted-foreground">Contacto: {property.administratorPhone}</p>}{property.administratorEmail && <a href={`mailto:${property.administratorEmail}`} className="inline-flex items-center gap-1 text-xs text-primary hover:underline"><Mail size={12} />{property.administratorEmail}</a>}</div></div><span className={`rounded-full px-2 py-1 text-xs font-medium ${statusBadgeClass(property.status)}`}>{property.status}</span></div>
               {property.condominiumId && <div className="mt-3 flex items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2 text-xs"><span className="truncate text-muted-foreground">ID: <strong className="text-foreground">{property.condominiumId}</strong></span><Button type="button" variant="ghost" size="sm" onClick={() => void copyCondominiumId(property)} aria-label={`Copiar ID de ${property.condominiumName}`} className="h-7 shrink-0 px-2">{copiedPropertyId === property.id ? "Copiado" : <><Copy size={14} className="mr-1" /> Copiar</>}</Button></div>}
-              <div className="mt-4 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2"><div className="flex items-center justify-between gap-2"><p className="text-xs font-medium uppercase tracking-wide text-primary">Ocupación</p><span className="text-xs font-medium text-muted-foreground">{occupancyBand(property.occupancyPercentage)}</span></div><p className="mt-1 text-2xl font-bold text-primary">{formatOccupancy(property.occupancyPercentage)}</p><div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-label="Porcentaje de ocupación" aria-valuemin={0} aria-valuemax={100} aria-valuenow={property.occupancyPercentage ?? 0}><div className={`h-full rounded-full transition-[width] ${occupancyBarClass(property.occupancyPercentage)}`} style={{ width: `${Math.min(100, Math.max(0, property.occupancyPercentage ?? 0))}%` }} /></div><p className="mt-2 text-xs text-muted-foreground">{property.occupiedNaps} de {property.totalNaps} NAP ocupados</p></div>
+              <div className="mt-4 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2"><div className="flex items-center justify-between gap-2"><p className="text-xs font-medium uppercase tracking-wide text-primary">Ocupación</p><span className="text-xs font-medium text-muted-foreground">{occupancyBand(property.occupancyPercentage)}</span></div><p className="mt-1 text-2xl font-bold text-primary">{formatOccupancy(property.occupancyPercentage)}</p><div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-label="Porcentaje de ocupación" aria-valuemin={0} aria-valuemax={100} aria-valuenow={property.occupancyPercentage ?? 0}><div className={`h-full rounded-full transition-[width] ${occupancyBarClass(property.occupancyPercentage)}`} style={{ width: `${Math.min(100, Math.max(0, property.occupancyPercentage ?? 0))}%` }} /></div><p className="mt-2 text-xs text-muted-foreground">{property.occupiedNaps} de {property.totalNaps} puertos ocupados</p></div>
               <div className="mt-4 grid grid-cols-2 gap-2 text-sm"><div><p className="text-muted-foreground">Servicios activos</p><p className="font-semibold">{property.activeServices}</p></div><div><p className="text-muted-foreground">Casas construidas</p><p className="font-semibold">{property.builtHouses}</p></div><div><p className="text-muted-foreground">NAP</p><p className="font-semibold">{property.nap || "—"}</p></div><div><p className="text-muted-foreground">Operadores</p><p className="font-semibold">{property.activeOperators}</p></div></div>
               {property.activeOperatorNames.length > 0 && <p className="mt-3 text-xs text-muted-foreground">Operadores activos: {property.activeOperatorNames.join(", ")}</p>}
               {pendingPropertyDetails(property).length > 0 && <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">Pendiente: {pendingPropertyDetails(property).join(", ")}.</p>}
